@@ -1,207 +1,243 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>手机传感器演示（Sensor Demo）</title>
+  <title>Mobile Sensor Demo</title>
   <style>
-    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:20px;transition:background 300ms}
-    main{max-width:720px;width:100%}
-    header{width:100%;display:flex;align-items:center;justify-content:space-between}
-    button{padding:10px 14px;border-radius:8px;border:1px solid #ccc;background:#fff;font-weight:600}
-    .values{margin-top:16px;background:rgba(255,255,255,0.9);padding:12px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,0.08)}
-    .row{display:flex;gap:12px;flex-wrap:wrap}
-    .cell{min-width:120px}
-    small{color:#666}
-    footer{margin-top:18px;color:#444;font-size:14px}
+    body {
+      font-family: system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:flex-start;
+      padding:20px;
+      transition: background 300ms;
+      background: #f0f0f0;
+    }
+    main { max-width:720px; width:100%; }
+    header { width:100%; display:flex; align-items:center; justify-content:space-between; }
+    button {
+      padding:10px 14px;
+      border-radius:8px;
+      border:1px solid #ccc;
+      background:#fff;
+      font-weight:600;
+      cursor:pointer;
+    }
+    .sensor-values {
+      margin-top:16px;
+      background:rgba(255,255,255,0.95);
+      padding:12px;
+      border-radius:12px;
+      box-shadow:0 6px 24px rgba(0,0,0,0.08);
+    }
+    .row { display:flex; gap:12px; flex-wrap:wrap; }
+    .cell { min-width:120px; }
+    .bar {
+      height:8px;
+      background:#4caf50;
+      border-radius:4px;
+      margin-top:4px;
+      transition: width 0.1s;
+    }
+    small { color:#666; }
+    footer { margin-top:18px; color:#444; font-size:14px; text-align:center; }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>手机传感器演示</h1>
+      <h1>Mobile Sensor Demo</h1>
       <div>
-        <button id="startBtn">启动传感器</button>
-        <button id="stopBtn" disabled>停止</button>
+        <button id="startBtn">Start Sensors</button>
+        <button id="stopBtn" disabled>Stop</button>
       </div>
     </header>
 
-    <p>演示如何读取加速度/陀螺仪/方向等传感器数据，并在手机倾斜或晃动时执行简单操作（例如改变背景颜色）。对不支持的浏览器会提供回退。</p>
+    <p>Demo to read accelerometer, gyroscope, and orientation data from your mobile device. Tilt or shake your device to see dynamic visual feedback. Fallback available for unsupported browsers.</p>
 
-    <div class="values" id="values">
+    <div class="sensor-values" id="values">
       <div class="row">
-        <div class="cell"><strong>加速度 (m/s²)</strong><div id="acc">x: — y: — z: —</div></div>
-        <div class="cell"><strong>旋转速率 (deg/s)</strong><div id="gyro">alpha: — beta: — gamma: —</div></div>
-        <div class="cell"><strong>方向 (deg)</strong><div id="orient">alpha: — beta: — gamma: —</div></div>
+        <div class="cell">
+          <strong>Acceleration (m/s²)</strong>
+          <div id="acc">x: — y: — z: —</div>
+          <div class="bar" id="accBarX"></div>
+          <div class="bar" id="accBarY"></div>
+          <div class="bar" id="accBarZ"></div>
+        </div>
+        <div class="cell">
+          <strong>Gyroscope (deg/s)</strong>
+          <div id="gyro">alpha: — beta: — gamma: —</div>
+          <div class="bar" id="gyroBarX"></div>
+          <div class="bar" id="gyroBarY"></div>
+          <div class="bar" id="gyroBarZ"></div>
+        </div>
+        <div class="cell">
+          <strong>Orientation (deg)</strong>
+          <div id="orient">alpha: — beta: — gamma: —</div>
+          <div class="bar" id="orientBarAlpha"></div>
+          <div class="bar" id="orientBarBeta"></div>
+          <div class="bar" id="orientBarGamma"></div>
+        </div>
       </div>
-      <div style="margin-top:10px"><small id="status">未启动</small></div>
+      <div style="margin-top:10px"><small id="status">Not started</small></div>
     </div>
 
     <footer>
-      <p>说明：在 iOS Safari 上需要用户授权。确保页面通过 HTTPS（GitHub Pages 会自动提供）。</p>
+      <p>iOS Safari requires explicit permission. Make sure you access via HTTPS (GitHub Pages provides it automatically).</p>
     </footer>
   </main>
 
   <script>
-    // 简单注释和使用说明见下方
-
     const startBtn = document.getElementById('startBtn');
     const stopBtn = document.getElementById('stopBtn');
     const statusEl = document.getElementById('status');
+
     const accEl = document.getElementById('acc');
     const gyroEl = document.getElementById('gyro');
     const orientEl = document.getElementById('orient');
+
+    const accBars = {
+      x: document.getElementById('accBarX'),
+      y: document.getElementById('accBarY'),
+      z: document.getElementById('accBarZ')
+    };
+    const gyroBars = {
+      x: document.getElementById('gyroBarX'),
+      y: document.getElementById('gyroBarY'),
+      z: document.getElementById('gyroBarZ')
+    };
+    const orientBars = {
+      alpha: document.getElementById('orientBarAlpha'),
+      beta: document.getElementById('orientBarBeta'),
+      gamma: document.getElementById('orientBarGamma')
+    };
 
     let usingGeneric = false;
     let sensors = {};
     let deviceMotionHandler = null;
     let deviceOrientationHandler = null;
 
-    // 一项“动作”：当手机前后倾斜（beta）超过阈值，改变背景色
-    function performActionIfTilted({alpha, beta, gamma}){
-      // beta: 前后倾角（-180 到 180），当 beta 大于 25 或小于 -25 时触发动作
+    function performActionIfTilted({alpha, beta, gamma}) {
       const tiltThreshold = 25;
       if (beta > tiltThreshold) {
         document.body.style.background = 'linear-gradient(135deg,#ffe29f,#ff7eb3)';
-        statusEl.textContent = '检测到向后倾斜 — 已触发动作';
+        statusEl.textContent = 'Tilted backward — action triggered!';
       } else if (beta < -tiltThreshold) {
         document.body.style.background = 'linear-gradient(135deg,#c1ffd7,#3ad59f)';
-        statusEl.textContent = '检测到向前倾斜 — 已触发动作';
+        statusEl.textContent = 'Tilted forward — action triggered!';
       } else {
         document.body.style.background = '';
-        statusEl.textContent = '传感器已启动';
+        statusEl.textContent = 'Sensors running';
       }
     }
 
-    // 更新界面显示
-    function updateReadouts({acc, gyro, orient}){
-      if (acc) accEl.textContent = `x: ${acc.x?.toFixed(2)} y: ${acc.y?.toFixed(2)} z: ${acc.z?.toFixed(2)}`;
-      if (gyro) gyroEl.textContent = `alpha: ${gyro.alpha?.toFixed(2)} beta: ${gyro.beta?.toFixed(2)} gamma: ${gyro.gamma?.toFixed(2)}`;
-      if (orient) orientEl.textContent = `alpha: ${orient.alpha?.toFixed(2)} beta: ${orient.beta?.toFixed(2)} gamma: ${orient.gamma?.toFixed(2)}`;
+    function updateReadouts({acc, gyro, orient}) {
+      if(acc) {
+        accEl.textContent = `x: ${acc.x?.toFixed(2)} y: ${acc.y?.toFixed(2)} z: ${acc.z?.toFixed(2)}`;
+        accBars.x.style.width = `${Math.min(Math.abs(acc.x)*5,100)}%`;
+        accBars.y.style.width = `${Math.min(Math.abs(acc.y)*5,100)}%`;
+        accBars.z.style.width = `${Math.min(Math.abs(acc.z)*5,100)}%`;
+      }
+      if(gyro) {
+        gyroEl.textContent = `α: ${gyro.alpha?.toFixed(2)} β: ${gyro.beta?.toFixed(2)} γ: ${gyro.gamma?.toFixed(2)}`;
+        gyroBars.x.style.width = `${Math.min(Math.abs(gyro.alpha)*2,100)}%`;
+        gyroBars.y.style.width = `${Math.min(Math.abs(gyro.beta)*2,100)}%`;
+        gyroBars.z.style.width = `${Math.min(Math.abs(gyro.gamma)*2,100)}%`;
+      }
+      if(orient) {
+        orientEl.textContent = `α: ${orient.alpha?.toFixed(2)} β: ${orient.beta?.toFixed(2)} γ: ${orient.gamma?.toFixed(2)}`;
+        orientBars.alpha.style.width = `${Math.min(Math.abs(orient.alpha)/1.8,100)}%`;
+        orientBars.beta.style.width = `${Math.min(Math.abs(orient.beta)/1.8,100)}%`;
+        orientBars.gamma.style.width = `${Math.min(Math.abs(orient.gamma)/1.8,100)}%`;
+      }
     }
 
-    // 启动回退：使用 DeviceMotion / DeviceOrientation 事件（兼容性较好）
-    function startEventBasedSensors(){
-      deviceMotionHandler = (e) => {
+    function startEventBasedSensors() {
+      deviceMotionHandler = e => {
         const acc = e.accelerationIncludingGravity || e.acceleration;
-        if (acc) {
-          updateReadouts({acc: {x: acc.x || 0, y: acc.y || 0, z: acc.z || 0}});
-        }
+        if(acc) updateReadouts({acc: {x: acc.x||0, y: acc.y||0, z: acc.z||0}});
       };
-      deviceOrientationHandler = (e) => {
-        const orient = {alpha: e.alpha || 0, beta: e.beta || 0, gamma: e.gamma || 0};
+      deviceOrientationHandler = e => {
+        const orient = {alpha: e.alpha||0, beta: e.beta||0, gamma: e.gamma||0};
         updateReadouts({orient});
         performActionIfTilted(orient);
       };
       window.addEventListener('devicemotion', deviceMotionHandler);
       window.addEventListener('deviceorientation', deviceOrientationHandler);
-      statusEl.textContent = '通过 DeviceMotion / DeviceOrientation 启动';
+      statusEl.textContent = 'Running via DeviceMotion/DeviceOrientation';
     }
 
-    // 停止事件监听
-    function stopEventBasedSensors(){
-      if (deviceMotionHandler) window.removeEventListener('devicemotion', deviceMotionHandler);
-      if (deviceOrientationHandler) window.removeEventListener('deviceorientation', deviceOrientationHandler);
+    function stopEventBasedSensors() {
+      if(deviceMotionHandler) window.removeEventListener('devicemotion', deviceMotionHandler);
+      if(deviceOrientationHandler) window.removeEventListener('deviceorientation', deviceOrientationHandler);
       deviceMotionHandler = null; deviceOrientationHandler = null;
     }
 
-    // 如果浏览器支持 Generic Sensor API（Accelerometer, Gyroscope），这里演示如何使用
-    async function startGenericSensors(){
+    async function startGenericSensors() {
       try {
-        // 这些 API 需要在 Secure Context 下并且部分平台可能需要额外权限
-        const {Accelerometer, Gyroscope, AbsoluteOrientationSensor} = window;
-        if (!Accelerometer || !Gyroscope) throw new Error('Generic Sensor API 不完全支持');
+        const {Accelerometer, Gyroscope} = window;
+        if(!Accelerometer || !Gyroscope) throw new Error('Generic Sensor API not fully supported');
 
-        const acc = new Accelerometer({frequency: 60});
-        const gyro = new Gyroscope({frequency: 60});
+        const acc = new Accelerometer({frequency:60});
+        const gyro = new Gyroscope({frequency:60});
 
-        acc.addEventListener('reading', () => {
-          updateReadouts({acc: {x: acc.x, y: acc.y, z: acc.z}});
-        });
-        gyro.addEventListener('reading', () => {
-          updateReadouts({gyro: {alpha: gyro.x, beta: gyro.y, gamma: gyro.z}});
-        });
-
-        acc.addEventListener('error', e => console.warn('Accelerometer error', e.error));
-        gyro.addEventListener('error', e => console.warn('Gyroscope error', e.error));
+        acc.addEventListener('reading', ()=>updateReadouts({acc:{x:acc.x, y:acc.y, z:acc.z}}));
+        gyro.addEventListener('reading', ()=>updateReadouts({gyro:{alpha:gyro.x, beta:gyro.y, gamma:gyro.z}}));
 
         acc.start(); gyro.start();
         sensors.acc = acc; sensors.gyro = gyro;
-        statusEl.textContent = '通过 Generic Sensor API 启动';
         usingGeneric = true;
-      } catch (err) {
-        console.warn('无法使用 Generic Sensor API，回退到事件监听：', err);
+        statusEl.textContent = 'Running via Generic Sensor API';
+      } catch(err){
+        console.warn(err);
         startEventBasedSensors();
       }
     }
 
-    // 有些 iOS 版本（例如 iOS 13+）要求明确调用 DeviceMotionEvent.requestPermission()
-    async function ensurePermissionIfNeeded(){
-      // 仅在 iOS Safari 上存在这个函数
-      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function'){
-        try {
-          const res = await DeviceMotionEvent.requestPermission();
-          if (res !== 'granted') throw new Error('用户拒绝传感器权限');
-        } catch (e){
-          throw new Error('需要在浏览器中允许传感器权限: ' + e.message);
-        }
+    async function ensurePermissionIfNeeded() {
+      if(typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function'){
+        const res = await DeviceMotionEvent.requestPermission();
+        if(res !== 'granted') throw new Error('Sensor permission denied');
       }
-      // 其他平台一般通过 HTTPS 自动处理或在第一次触发事件时弹出权限
     }
 
-    async function startAll(){
+    async function startAll() {
       startBtn.disabled = true;
       try {
         await ensurePermissionIfNeeded();
-        // 首先尝试 Generic Sensor API，若失败则回退
         await startGenericSensors();
         stopBtn.disabled = false;
-      } catch (err) {
-        // 如果 permission 拒绝或 generic 不支持，尝试回退到事件方式
+      } catch(err) {
         console.warn(err);
-        try {
-          startEventBasedSensors();
-          stopBtn.disabled = false;
-        } catch (e) {
-          statusEl.textContent = '无法启动传感器：' + (e.message || e);
-          startBtn.disabled = false;
-        }
+        startEventBasedSensors();
+        stopBtn.disabled = false;
       }
     }
 
-    function stopAll(){
-      if (usingGeneric){
-        if (sensors.acc) sensors.acc.stop();
-        if (sensors.gyro) sensors.gyro.stop();
-        sensors = {};
-        usingGeneric = false;
+    function stopAll() {
+      if(usingGeneric){
+        if(sensors.acc) sensors.acc.stop();
+        if(sensors.gyro) sensors.gyro.stop();
+        sensors={};
+        usingGeneric=false;
       }
       stopEventBasedSensors();
-      statusEl.textContent = '已停止';
+      statusEl.textContent = 'Stopped';
       stopBtn.disabled = true;
       startBtn.disabled = false;
-      document.body.style.background = '';
+      document.body.style.background='';
     }
 
-    startBtn.addEventListener('click', () => startAll());
-    stopBtn.addEventListener('click', () => stopAll());
+    startBtn.addEventListener('click', startAll);
+    stopBtn.addEventListener('click', stopAll);
 
-    // 自动检测：如果用户在桌面或不支持传感器，提示
-    if (!('ontouchstart' in window) && !('DeviceMotionEvent' in window) && !('Accelerometer' in window)){
-      statusEl.textContent = '看起来这是台桌面设备或浏览器不支持移动传感器。使用手机打开此页面以测试。';
+    if(!('ontouchstart' in window) && !('DeviceMotionEvent' in window) && !('Accelerometer' in window)){
+      statusEl.textContent = 'Looks like this is a desktop or sensors are not supported. Use a mobile device.';
     }
   </script>
-
-  <!--
-    部署说明（简短）：
-    1) 在 GitHub 上新建一个 repository（例如 sensor-demo），把本文件命名为 index.html 并 push 到仓库的 main 分支。
-    2) 到 Settings -> Pages，选择 main 分支的 / (root) 目录作为源，保存。GitHub Pages 会分配一个 https://<your-user>.github.io/<repo>/ 地址。
-    3) 等待几分钟（通常很快），然后在手机浏览器打开该地址并点击“启动传感器”。
-
-    注意：
-    - iOS Safari 需要 explicit permission（脚本中处理了 DeviceMotionEvent.requestPermission）。
-    - Generic Sensor API 在不同浏览器的支持情况不同，脚本同时提供了回退到 deviceorientation/devicemotion 的方案。
-    - 在本地测试时请使用 HTTPS；可用 "live-server --https" 等工具，或直接用 GitHub Pages 部署测试。
-  -->
 </body>
 </html>
