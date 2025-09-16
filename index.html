@@ -1,112 +1,243 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
+<!doctype html>
+<html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>冒险者传感器游戏</title>
-<style>
-  body {
-    margin: 0;
-    overflow: hidden;
-    font-family: sans-serif;
-  }
-  #gameCanvas {
-    display: block;
-    background: url('e043a2ce-b3cf-433a-bcf8-cebae12475bc.png') no-repeat center;
-    background-size: contain;
-    width: 100vw;
-    height: 100vh;
-  }
-  #startButton {
-    position: absolute;
-    bottom: 20px;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: 20px 40px;
-    font-size: 24px;
-    background-color: orange;
-    border: none;
-    border-radius: 10px;
-    cursor: pointer;
-  }
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mobile Sensor Demo</title>
+  <style>
+    body {
+      font-family: system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      justify-content:flex-start;
+      padding:20px;
+      transition: background 300ms;
+      background: #f0f0f0;
+    }
+    main { max-width:720px; width:100%; }
+    header { width:100%; display:flex; align-items:center; justify-content:space-between; }
+    button {
+      padding:10px 14px;
+      border-radius:8px;
+      border:1px solid #ccc;
+      background:#fff;
+      font-weight:600;
+      cursor:pointer;
+    }
+    .sensor-values {
+      margin-top:16px;
+      background:rgba(255,255,255,0.95);
+      padding:12px;
+      border-radius:12px;
+      box-shadow:0 6px 24px rgba(0,0,0,0.08);
+    }
+    .row { display:flex; gap:12px; flex-wrap:wrap; }
+    .cell { min-width:120px; }
+    .bar {
+      height:8px;
+      background:#4caf50;
+      border-radius:4px;
+      margin-top:4px;
+      transition: width 0.1s;
+    }
+    small { color:#666; }
+    footer { margin-top:18px; color:#444; font-size:14px; text-align:center; }
+  </style>
 </head>
 <body>
+  <main>
+    <header>
+      <h1>Mobile Sensor Demo</h1>
+      <div>
+        <button id="startBtn">Start Sensors</button>
+        <button id="stopBtn" disabled>Stop</button>
+      </div>
+    </header>
 
-<canvas id="gameCanvas"></canvas>
-<button id="startButton">START</button>
+    <p>Demo to read accelerometer, gyroscope, and orientation data from your mobile device. Tilt or shake your device to see dynamic visual feedback. Fallback available for unsupported browsers.</p>
 
-<script>
-const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
-canvas.width = window.innerWidth;
-canvas.height = window.innerHeight;
+    <div class="sensor-values" id="values">
+      <div class="row">
+        <div class="cell">
+          <strong>Acceleration (m/s²)</strong>
+          <div id="acc">x: — y: — z: —</div>
+          <div class="bar" id="accBarX"></div>
+          <div class="bar" id="accBarY"></div>
+          <div class="bar" id="accBarZ"></div>
+        </div>
+        <div class="cell">
+          <strong>Gyroscope (deg/s)</strong>
+          <div id="gyro">alpha: — beta: — gamma: —</div>
+          <div class="bar" id="gyroBarX"></div>
+          <div class="bar" id="gyroBarY"></div>
+          <div class="bar" id="gyroBarZ"></div>
+        </div>
+        <div class="cell">
+          <strong>Orientation (deg)</strong>
+          <div id="orient">alpha: — beta: — gamma: —</div>
+          <div class="bar" id="orientBarAlpha"></div>
+          <div class="bar" id="orientBarBeta"></div>
+          <div class="bar" id="orientBarGamma"></div>
+        </div>
+      </div>
+      <div style="margin-top:10px"><small id="status">Not started</small></div>
+    </div>
 
-// 冒险者状态
-let player = {
-    x: canvas.width / 2,
-    y: canvas.height - 200,
-    width: 50,
-    height: 50,
-    speedX: 0
-};
+    <footer>
+      <p>iOS Safari requires explicit permission. Make sure you access via HTTPS (GitHub Pages provides it automatically).</p>
+    </footer>
+  </main>
 
-// 小怪
-let monster = {
-    x: canvas.width / 2 + 100,
-    y: canvas.height - 200,
-    width: 50,
-    height: 50
-};
+  <script>
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const statusEl = document.getElementById('status');
 
-// 开始按钮
-const startButton = document.getElementById('startButton');
-startButton.addEventListener('click', () => {
-    startButton.style.display = 'none';
-    if (window.DeviceOrientationEvent) {
-        window.addEventListener('deviceorientation', handleOrientation);
-    } else {
-        alert('该设备不支持陀螺仪控制');
+    const accEl = document.getElementById('acc');
+    const gyroEl = document.getElementById('gyro');
+    const orientEl = document.getElementById('orient');
+
+    const accBars = {
+      x: document.getElementById('accBarX'),
+      y: document.getElementById('accBarY'),
+      z: document.getElementById('accBarZ')
+    };
+    const gyroBars = {
+      x: document.getElementById('gyroBarX'),
+      y: document.getElementById('gyroBarY'),
+      z: document.getElementById('gyroBarZ')
+    };
+    const orientBars = {
+      alpha: document.getElementById('orientBarAlpha'),
+      beta: document.getElementById('orientBarBeta'),
+      gamma: document.getElementById('orientBarGamma')
+    };
+
+    let usingGeneric = false;
+    let sensors = {};
+    let deviceMotionHandler = null;
+    let deviceOrientationHandler = null;
+
+    function performActionIfTilted({alpha, beta, gamma}) {
+      const tiltThreshold = 25;
+      if (beta > tiltThreshold) {
+        document.body.style.background = 'linear-gradient(135deg,#ffe29f,#ff7eb3)';
+        statusEl.textContent = 'Tilted backward — action triggered!';
+      } else if (beta < -tiltThreshold) {
+        document.body.style.background = 'linear-gradient(135deg,#c1ffd7,#3ad59f)';
+        statusEl.textContent = 'Tilted forward — action triggered!';
+      } else {
+        document.body.style.background = '';
+        statusEl.textContent = 'Sensors running';
+      }
     }
-    requestAnimationFrame(gameLoop);
-});
 
-// 处理传感器
-function handleOrientation(event) {
-    const gamma = event.gamma; // 左右倾斜角度
-    player.speedX = gamma / 5; // 缓动移动
-}
-
-// 游戏循环
-function gameLoop() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // 更新冒险者位置
-    player.x += player.speedX;
-    if (player.x < 0) player.x = 0;
-    if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
-
-    // 绘制冒险者（红色方块表示）
-    ctx.fillStyle = 'red';
-    ctx.fillRect(player.x, player.y, player.width, player.height);
-
-    // 绘制小怪（绿色方块表示）
-    ctx.fillStyle = 'green';
-    ctx.fillRect(monster.x, monster.y, monster.width, monster.height);
-
-    // 检测碰撞
-    if (player.x < monster.x + monster.width &&
-        player.x + player.width > monster.x &&
-        player.y < monster.y + monster.height &&
-        player.y + player.height > monster.y) {
-        ctx.fillStyle = 'yellow';
-        ctx.font = '30px sans-serif';
-        ctx.fillText('打击成功!', canvas.width/2 - 80, 100);
+    function updateReadouts({acc, gyro, orient}) {
+      if(acc) {
+        accEl.textContent = `x: ${acc.x?.toFixed(2)} y: ${acc.y?.toFixed(2)} z: ${acc.z?.toFixed(2)}`;
+        accBars.x.style.width = `${Math.min(Math.abs(acc.x)*5,100)}%`;
+        accBars.y.style.width = `${Math.min(Math.abs(acc.y)*5,100)}%`;
+        accBars.z.style.width = `${Math.min(Math.abs(acc.z)*5,100)}%`;
+      }
+      if(gyro) {
+        gyroEl.textContent = `α: ${gyro.alpha?.toFixed(2)} β: ${gyro.beta?.toFixed(2)} γ: ${gyro.gamma?.toFixed(2)}`;
+        gyroBars.x.style.width = `${Math.min(Math.abs(gyro.alpha)*2,100)}%`;
+        gyroBars.y.style.width = `${Math.min(Math.abs(gyro.beta)*2,100)}%`;
+        gyroBars.z.style.width = `${Math.min(Math.abs(gyro.gamma)*2,100)}%`;
+      }
+      if(orient) {
+        orientEl.textContent = `α: ${orient.alpha?.toFixed(2)} β: ${orient.beta?.toFixed(2)} γ: ${orient.gamma?.toFixed(2)}`;
+        orientBars.alpha.style.width = `${Math.min(Math.abs(orient.alpha)/1.8,100)}%`;
+        orientBars.beta.style.width = `${Math.min(Math.abs(orient.beta)/1.8,100)}%`;
+        orientBars.gamma.style.width = `${Math.min(Math.abs(orient.gamma)/1.8,100)}%`;
+      }
     }
 
-    requestAnimationFrame(gameLoop);
-}
-</script>
+    function startEventBasedSensors() {
+      deviceMotionHandler = e => {
+        const acc = e.accelerationIncludingGravity || e.acceleration;
+        if(acc) updateReadouts({acc: {x: acc.x||0, y: acc.y||0, z: acc.z||0}});
+      };
+      deviceOrientationHandler = e => {
+        const orient = {alpha: e.alpha||0, beta: e.beta||0, gamma: e.gamma||0};
+        updateReadouts({orient});
+        performActionIfTilted(orient);
+      };
+      window.addEventListener('devicemotion', deviceMotionHandler);
+      window.addEventListener('deviceorientation', deviceOrientationHandler);
+      statusEl.textContent = 'Running via DeviceMotion/DeviceOrientation';
+    }
 
+    function stopEventBasedSensors() {
+      if(deviceMotionHandler) window.removeEventListener('devicemotion', deviceMotionHandler);
+      if(deviceOrientationHandler) window.removeEventListener('deviceorientation', deviceOrientationHandler);
+      deviceMotionHandler = null; deviceOrientationHandler = null;
+    }
+
+    async function startGenericSensors() {
+      try {
+        const {Accelerometer, Gyroscope} = window;
+        if(!Accelerometer || !Gyroscope) throw new Error('Generic Sensor API not fully supported');
+
+        const acc = new Accelerometer({frequency:60});
+        const gyro = new Gyroscope({frequency:60});
+
+        acc.addEventListener('reading', ()=>updateReadouts({acc:{x:acc.x, y:acc.y, z:acc.z}}));
+        gyro.addEventListener('reading', ()=>updateReadouts({gyro:{alpha:gyro.x, beta:gyro.y, gamma:gyro.z}}));
+
+        acc.start(); gyro.start();
+        sensors.acc = acc; sensors.gyro = gyro;
+        usingGeneric = true;
+        statusEl.textContent = 'Running via Generic Sensor API';
+      } catch(err){
+        console.warn(err);
+        startEventBasedSensors();
+      }
+    }
+
+    async function ensurePermissionIfNeeded() {
+      if(typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function'){
+        const res = await DeviceMotionEvent.requestPermission();
+        if(res !== 'granted') throw new Error('Sensor permission denied');
+      }
+    }
+
+    async function startAll() {
+      startBtn.disabled = true;
+      try {
+        await ensurePermissionIfNeeded();
+        await startGenericSensors();
+        stopBtn.disabled = false;
+      } catch(err) {
+        console.warn(err);
+        startEventBasedSensors();
+        stopBtn.disabled = false;
+      }
+    }
+
+    function stopAll() {
+      if(usingGeneric){
+        if(sensors.acc) sensors.acc.stop();
+        if(sensors.gyro) sensors.gyro.stop();
+        sensors={};
+        usingGeneric=false;
+      }
+      stopEventBasedSensors();
+      statusEl.textContent = 'Stopped';
+      stopBtn.disabled = true;
+      startBtn.disabled = false;
+      document.body.style.background='';
+    }
+
+    startBtn.addEventListener('click', startAll);
+    stopBtn.addEventListener('click', stopAll);
+
+    if(!('ontouchstart' in window) && !('DeviceMotionEvent' in window) && !('Accelerometer' in window)){
+      statusEl.textContent = 'Looks like this is a desktop or sensors are not supported. Use a mobile device.';
+    }
+  </script>
 </body>
 </html>
