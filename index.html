@@ -3,99 +3,130 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Motorbike Tilt Demo</title>
+<title>Motorbike Tilt Game</title>
 <style>
   body {
     margin:0;
     padding:0;
     background:#87ceeb;
     overflow:hidden;
-    display:flex;
-    justify-content:center;
-    align-items:center;
-    height:100vh;
     touch-action: none;
+    font-family:sans-serif;
   }
   #gameContainer {
     position: relative;
     width: 300px;
     height: 500px;
+    margin: auto;
+    top:50%;
+    transform: translateY(-50%);
     perspective: 800px;
     background: linear-gradient(#444 0%, #888 100%);
     border-radius: 12px;
     overflow:hidden;
   }
-  #road {
-    position:absolute;
-    bottom:0;
-    width:100%;
-    height:100%;
-    background: repeating-linear-gradient(
-      to bottom,
-      #555 0 20px,
-      #666 20px 40px
-    );
-    transform-origin: center;
-  }
   #bike {
     position:absolute;
     bottom:50px;
-    left:50%;
     width:60px;
     height:120px;
     background:red;
     border-radius:10px;
-    transform: translateX(-50%) rotateX(0deg) rotateZ(0deg);
+    transform: translateX(120px);
     transition: transform 0.05s linear;
+  }
+  .obstacle {
+    position:absolute;
+    width:50px;
+    height:50px;
+    background:#000;
+    border-radius:6px;
   }
   #status {
     position:absolute;
-    top:10px;
+    top:5px;
     width:100%;
     text-align:center;
-    font-family:sans-serif;
     color:#fff;
     font-weight:bold;
+    z-index:10;
   }
 </style>
 </head>
 <body>
 <div id="gameContainer">
-  <div id="status">Tilt your phone to control the bike!</div>
-  <div id="road"></div>
+  <div id="status">Tilt your phone to move the bike!</div>
   <div id="bike"></div>
 </div>
 
 <script>
 const bike = document.getElementById('bike');
-const road = document.getElementById('road');
+const gameContainer = document.getElementById('gameContainer');
 const statusEl = document.getElementById('status');
 
-let lastBeta=0, lastGamma=0;
+const gameWidth = gameContainer.clientWidth;
+const gameHeight = gameContainer.clientHeight;
+const bikeWidth = bike.clientWidth;
+const bikeHeight = bike.clientHeight;
 
-function updateBikeOrientation(beta,gamma){
-  // Clamp angles for game effect
-  const maxTilt = 30;
-  const tiltX = Math.max(Math.min(beta, maxTilt), -maxTilt);    // forward/back
-  const tiltZ = Math.max(Math.min(gamma, maxTilt), -maxTilt);   // left/right
+let bikeX = gameWidth/2 - bikeWidth/2;
+let obstacles = [];
+let gameOver = false;
+let score = 0;
 
-  // Apply rotation transform
-  bike.style.transform = `translateX(-50%) rotateX(${tiltX}deg) rotateZ(${tiltZ}deg)`;
-
-  // Optionally move the “road” background to simulate motion
-  road.style.backgroundPositionY = `${Date.now()/10 % 40}px`;
-
-  // Update status
-  statusEl.textContent = `Beta (forward/back): ${tiltX.toFixed(1)} | Gamma (left/right): ${tiltZ.toFixed(1)}`;
+// Create obstacles
+function spawnObstacle(){
+  if(gameOver) return;
+  const obs = document.createElement('div');
+  obs.className = 'obstacle';
+  obs.style.left = Math.random()*(gameWidth-50)+'px';
+  obs.style.top = '-50px';
+  gameContainer.appendChild(obs);
+  obstacles.push(obs);
 }
 
+// Move obstacles
+function updateObstacles(){
+  if(gameOver) return;
+  for(let i=obstacles.length-1;i>=0;i--){
+    const obs = obstacles[i];
+    let top = parseFloat(obs.style.top);
+    top += 3; // speed
+    obs.style.top = top+'px';
+    // collision detection
+    if(top + 50 > gameHeight - 50 && top < gameHeight){
+      const obsX = parseFloat(obs.style.left);
+      if(bikeX < obsX + 50 && bikeX + bikeWidth > obsX){
+        endGame();
+      }
+    }
+    // remove offscreen obstacles
+    if(top > gameHeight){
+      gameContainer.removeChild(obs);
+      obstacles.splice(i,1);
+      score++;
+      statusEl.textContent = 'Score: '+score;
+    }
+  }
+  requestAnimationFrame(updateObstacles);
+}
+
+function endGame(){
+  gameOver = true;
+  statusEl.textContent = 'Game Over! Final Score: '+score;
+}
+
+// Map gamma to bikeX position
 function handleOrientation(e){
-  const beta = e.beta || 0;  // front-back
+  if(gameOver) return;
   const gamma = e.gamma || 0; // left-right
-  updateBikeOrientation(beta,gamma);
+  const tiltRange = 30; // max tilt to left/right
+  const normalized = (gamma + tiltRange)/(tiltRange*2); // 0~1
+  bikeX = Math.min(Math.max(normalized*gameWidth-bikeWidth/2,0), gameWidth-bikeWidth);
+  bike.style.transform = `translateX(${bikeX}px)`;
 }
 
-// Request permission for iOS
+// Request iOS permission if needed
 async function ensurePermission(){
   if(typeof DeviceOrientationEvent.requestPermission === 'function'){
     const res = await DeviceOrientationEvent.requestPermission();
@@ -103,10 +134,13 @@ async function ensurePermission(){
   }
 }
 
+// Start the game
 async function startGame(){
   try{
     await ensurePermission();
     window.addEventListener('deviceorientation', handleOrientation);
+    setInterval(spawnObstacle,1000); // spawn every second
+    updateObstacles();
   }catch(err){
     statusEl.textContent = err.message;
   }
