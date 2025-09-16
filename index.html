@@ -1,153 +1,112 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Motorbike Tilt Game</title>
+<title>冒险者传感器游戏</title>
 <style>
   body {
-    margin:0;
-    padding:0;
-    background:#87ceeb;
-    overflow:hidden;
-    touch-action: none;
-    font-family:sans-serif;
+    margin: 0;
+    overflow: hidden;
+    font-family: sans-serif;
   }
-  #gameContainer {
-    position: relative;
-    width: 300px;
-    height: 500px;
-    margin: auto;
-    top:50%;
-    transform: translateY(-50%);
-    perspective: 800px;
-    background: linear-gradient(#444 0%, #888 100%);
-    border-radius: 12px;
-    overflow:hidden;
+  #gameCanvas {
+    display: block;
+    background: url('e043a2ce-b3cf-433a-bcf8-cebae12475bc.png') no-repeat center;
+    background-size: contain;
+    width: 100vw;
+    height: 100vh;
   }
-  #bike {
-    position:absolute;
-    bottom:50px;
-    width:60px;
-    height:120px;
-    background:red;
-    border-radius:10px;
-    transform: translateX(120px);
-    transition: transform 0.05s linear;
-  }
-  .obstacle {
-    position:absolute;
-    width:50px;
-    height:50px;
-    background:#000;
-    border-radius:6px;
-  }
-  #status {
-    position:absolute;
-    top:5px;
-    width:100%;
-    text-align:center;
-    color:#fff;
-    font-weight:bold;
-    z-index:10;
+  #startButton {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 20px 40px;
+    font-size: 24px;
+    background-color: orange;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
   }
 </style>
 </head>
 <body>
-<div id="gameContainer">
-  <div id="status">Tilt your phone to move the bike!</div>
-  <div id="bike"></div>
-</div>
+
+<canvas id="gameCanvas"></canvas>
+<button id="startButton">START</button>
 
 <script>
-const bike = document.getElementById('bike');
-const gameContainer = document.getElementById('gameContainer');
-const statusEl = document.getElementById('status');
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
 
-const gameWidth = gameContainer.clientWidth;
-const gameHeight = gameContainer.clientHeight;
-const bikeWidth = bike.clientWidth;
-const bikeHeight = bike.clientHeight;
+// 冒险者状态
+let player = {
+    x: canvas.width / 2,
+    y: canvas.height - 200,
+    width: 50,
+    height: 50,
+    speedX: 0
+};
 
-let bikeX = gameWidth/2 - bikeWidth/2;
-let obstacles = [];
-let gameOver = false;
-let score = 0;
+// 小怪
+let monster = {
+    x: canvas.width / 2 + 100,
+    y: canvas.height - 200,
+    width: 50,
+    height: 50
+};
 
-// Create obstacles
-function spawnObstacle(){
-  if(gameOver) return;
-  const obs = document.createElement('div');
-  obs.className = 'obstacle';
-  obs.style.left = Math.random()*(gameWidth-50)+'px';
-  obs.style.top = '-50px';
-  gameContainer.appendChild(obs);
-  obstacles.push(obs);
-}
-
-// Move obstacles
-function updateObstacles(){
-  if(gameOver) return;
-  for(let i=obstacles.length-1;i>=0;i--){
-    const obs = obstacles[i];
-    let top = parseFloat(obs.style.top);
-    top += 3; // speed
-    obs.style.top = top+'px';
-    // collision detection
-    if(top + 50 > gameHeight - 50 && top < gameHeight){
-      const obsX = parseFloat(obs.style.left);
-      if(bikeX < obsX + 50 && bikeX + bikeWidth > obsX){
-        endGame();
-      }
+// 开始按钮
+const startButton = document.getElementById('startButton');
+startButton.addEventListener('click', () => {
+    startButton.style.display = 'none';
+    if (window.DeviceOrientationEvent) {
+        window.addEventListener('deviceorientation', handleOrientation);
+    } else {
+        alert('该设备不支持陀螺仪控制');
     }
-    // remove offscreen obstacles
-    if(top > gameHeight){
-      gameContainer.removeChild(obs);
-      obstacles.splice(i,1);
-      score++;
-      statusEl.textContent = 'Score: '+score;
+    requestAnimationFrame(gameLoop);
+});
+
+// 处理传感器
+function handleOrientation(event) {
+    const gamma = event.gamma; // 左右倾斜角度
+    player.speedX = gamma / 5; // 缓动移动
+}
+
+// 游戏循环
+function gameLoop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 更新冒险者位置
+    player.x += player.speedX;
+    if (player.x < 0) player.x = 0;
+    if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+
+    // 绘制冒险者（红色方块表示）
+    ctx.fillStyle = 'red';
+    ctx.fillRect(player.x, player.y, player.width, player.height);
+
+    // 绘制小怪（绿色方块表示）
+    ctx.fillStyle = 'green';
+    ctx.fillRect(monster.x, monster.y, monster.width, monster.height);
+
+    // 检测碰撞
+    if (player.x < monster.x + monster.width &&
+        player.x + player.width > monster.x &&
+        player.y < monster.y + monster.height &&
+        player.y + player.height > monster.y) {
+        ctx.fillStyle = 'yellow';
+        ctx.font = '30px sans-serif';
+        ctx.fillText('打击成功!', canvas.width/2 - 80, 100);
     }
-  }
-  requestAnimationFrame(updateObstacles);
-}
 
-function endGame(){
-  gameOver = true;
-  statusEl.textContent = 'Game Over! Final Score: '+score;
+    requestAnimationFrame(gameLoop);
 }
-
-// Map gamma to bikeX position
-function handleOrientation(e){
-  if(gameOver) return;
-  const gamma = e.gamma || 0; // left-right
-  const tiltRange = 30; // max tilt to left/right
-  const normalized = (gamma + tiltRange)/(tiltRange*2); // 0~1
-  bikeX = Math.min(Math.max(normalized*gameWidth-bikeWidth/2,0), gameWidth-bikeWidth);
-  bike.style.transform = `translateX(${bikeX}px)`;
-}
-
-// Request iOS permission if needed
-async function ensurePermission(){
-  if(typeof DeviceOrientationEvent.requestPermission === 'function'){
-    const res = await DeviceOrientationEvent.requestPermission();
-    if(res!=='granted') throw new Error('Permission denied');
-  }
-}
-
-// Start the game
-async function startGame(){
-  try{
-    await ensurePermission();
-    window.addEventListener('deviceorientation', handleOrientation);
-    setInterval(spawnObstacle,1000); // spawn every second
-    updateObstacles();
-  }catch(err){
-    statusEl.textContent = err.message;
-  }
-}
-
-// Start on tap
-document.body.addEventListener('click', startGame);
 </script>
+
 </body>
 </html>
